@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toggl Track plan reminders · app states</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Figtree,system-ui,sans-serif;color:#2c1338;background:#f8f6f2}
+main{max-width:880px;margin:0 auto;padding:48px 24px}
+h1{margin:0;font-size:32px} p{color:#6b5a70;line-height:1.5}
+table{width:100%;border-collapse:collapse;margin-top:20px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #e6dfe8}
+td{padding:14px 16px;border-top:1px solid #eee7f0;vertical-align:middle} tr:first-child td{border-top:0}
+td span{font-size:14px;color:#6b5a70} code{font-size:13px;background:#f3eef5;padding:2px 6px;border-radius:6px}
+a{color:#7e2c8d;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Toggl Track plan reminders</h1>
+<p>The working app without the prototype guide. Each state opens by adding its hash to <code>desktop.html</code> or <code>mobile.html</code>. Opening a hash resets the app to that moment. The emails are in <a href="email.html#stop">email.html</a> (<code>#stop</code>, <code>#check</code>).</p>
+<table>
+<tr><td><b>Can timers overlap?</b><br><span>First sign-in: Allow or Don't allow overlaps</span></td><td><code>#overlap</code></td><td><a href="desktop.html#overlap">Desktop</a></td><td><a href="mobile.html#overlap">Mobile</a></td></tr>
+<tr><td><b>How should we remind you?</b><br><span>Thu 10:15 AM, right after the first planned task</span></td><td><code>#onboarding</code></td><td><a href="desktop.html#onboarding">Desktop</a></td><td><a href="mobile.html#onboarding">Mobile</a></td></tr>
+<tr><td><b>Forgot to start the timer</b><br><span>Thu 1:00 PM, the plan begins, no timer running</span></td><td><code>#plan-starts</code></td><td><a href="desktop.html#plan-starts">Desktop</a></td><td><a href="mobile.html#plan-starts">Mobile</a></td></tr>
+<tr><td><b>Forgot to stop the timer</b><br><span>Thu 5:30 PM, 30 min past the plan</span></td><td><code>#plan-ends</code></td><td><a href="desktop.html#plan-ends">Desktop</a></td><td><a href="mobile.html#plan-ends">Mobile</a></td></tr>
+<tr><td><b>Check my day</b><br><span>The daily review of gaps and overlaps</span></td><td><code>#next-morning</code></td><td><a href="desktop.html#next-morning">Desktop</a></td><td><a href="mobile.html#next-morning">Mobile</a></td></tr>
+<tr><td><b>Change your reminders</b><br><span>Settings</span></td><td><code>#reminder-settings</code></td><td><a href="desktop.html#reminder-settings">Desktop</a></td><td><a href="mobile.html#reminder-settings">Mobile</a></td></tr>
+<tr><td><b>Logged time overlaps</b><br><span>Thu 4:00 PM, overlaps set to Don't allow</span></td><td><code>#overlap-entry</code></td><td><a href="desktop.html#overlap-entry">Desktop</a></td><td><a href="mobile.html#overlap-entry">Mobile</a></td></tr>
+</table>
+</main>
+</body>
+</html>
