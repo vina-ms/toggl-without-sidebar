@@ -456,7 +456,8 @@ function checkOverlap(data, id, back) {
 function ovPlan(o) {
   let segs = [[o.data.s, o.data.e]];
   for (const x of o.others) segs = segs.flatMap(([a, b]) => cutOut({ s: a, e: b }, x));
-  const longest = segs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] || null;
+  // keep every free piece, in time order (slivers under 5 min are dropped)
+  const pieces = segs.filter(([a, b]) => b - a >= 5).sort((a, b) => a[0] - b[0]);
   const trims = o.others.map(x => {
     if (x.timer) {
       if (x.s < o.data.s) return { x, stopAt: o.data.s, label: `stop at ${clock(o.data.s)}` };
@@ -466,12 +467,12 @@ function ovPlan(o) {
     const parts = cutOut(x, o.data);
     return { x, parts, label: !parts.length ? "removed" : parts.length === 2 ? `split around it` : `${clock(parts[0][0])} – ${clock(parts[0][1])}` };
   });
-  return { shorten: longest, trims, canTrim: trims.every(t => !t.no) };
+  return { shorten: pieces.length ? pieces : null, trims, canTrim: trims.every(t => !t.no) };
 }
 function applyOverlap(choice) {
   const o = S.ovl; if (!o) return;
   const P = ovPlan(o), d = { ...o.data };
-  if (choice === "shorten") { if (!P.shorten) return; d.s = P.shorten[0]; d.e = P.shorten[1]; }
+  if (choice === "shorten") { if (!P.shorten) return; d.s = P.shorten[0][0]; d.e = P.shorten[0][1]; }
   if (choice === "trim") {
     if (!P.canTrim) return;
     for (const t of P.trims) {
@@ -492,11 +493,13 @@ function applyOverlap(choice) {
   const fields = { desc: d.desc, proj: d.proj, tags: d.tags, bill: d.bill, s: d.s, e: d.e };
   const ex = o.id && S.entries.find(e => e.id === o.id);
   if (ex) Object.assign(ex, fields); else S.entries.push({ id: "e" + Date.now(), ...fields });
+  // cutting around other time can leave more than one piece: each becomes its own entry
+  if (choice === "shorten") P.shorten.slice(1).forEach(([a, b], i) => S.entries.push({ id: "e" + Date.now() + "c" + i, ...fields, s: a, e: b }));
   let note = "";
   if (o.remember && ovMode() === "ask") { S.settings.overlap = choice === "keep" ? "Allow overlaps" : "One at a time"; saveSettings(); note = ` · Saved as your setting: ${S.settings.overlap}`; }
   const name = tname(d);
   S.ovl = null;
-  toast((choice === "shorten" ? `${name} now ${clock(d.s)} – ${clock(d.e)}` : choice === "trim" ? `Saved ${name}. ${P.trims.map(t => tname(t.x)).join(" and ")} made room` : `Kept both`) + note);
+  toast((choice === "shorten" ? (P.shorten.length > 1 ? `${name} cut into ${P.shorten.length} parts: ${P.shorten.map(([a, b]) => `${clock(a)} – ${clock(b)}`).join(", ")}` : `${name} now ${clock(d.s)} – ${clock(d.e)}`) : choice === "trim" ? `Saved ${name}. ${P.trims.map(t => tname(t.x)).join(" and ")} made room` : `Kept both`) + note);
   fire(choice === "keep" ? (note ? "ovl-keep-saved" : "ovl-keep") : note ? "ovl-fixed-saved" : "ovl-fixed");
 }
 /* the question itself (desktop wraps it in a dialog, mobile in a sheet).
@@ -530,7 +533,7 @@ function overlapBody(device) {
   const lead = m === "one" ? `You set overlaps to Don't allow, so this can't be saved as it is: ${dShort(ov)} would count twice. Choose what gives way.` : `${dShort(ov)} is counted twice. Were you really doing both?`;
   const what = t => t.x.timer ? `${nm(t.x)} ${t.stopAt != null ? `stops at ${clock(t.stopAt)}` : `starts at ${clock(t.startAt)}`}` : t.label === "removed" ? `${nm(t.x)} is removed` : t.label === "split around it" ? `${nm(t.x)} is split around it` : `${nm(t.x)} becomes ${t.label}`;
   const opts = [
-    P.shorten ? opt("ovl-pick", "shorten", "clock", "Shorten this entry", `It becomes ${clock(P.shorten[0])} – ${clock(P.shorten[1])}`) : "",
+    P.shorten ? opt("ovl-pick", "shorten", "clock", P.shorten.length > 1 ? "Cut out the overlaps" : "Shorten this entry", P.shorten.length > 1 ? `It becomes ${P.shorten.length} entries: ${P.shorten.map(([a, b]) => `${clock(a)} – ${clock(b)}`).join(", ")}` : `It becomes ${clock(P.shorten[0][0])} – ${clock(P.shorten[0][1])}`) : "",
     P.canTrim ? opt("ovl-pick", "trim", "edit", one ? `Trim ${tb(one)}` : "Trim the others", one ? (w => w.charAt(0).toUpperCase() + w.slice(1))(what(P.trims[0]).replace(nm(one) + " ", "")) : P.trims.map(what).join(" · ")) : "",
     opt("ovl-pick", "keep", "layers", m === "one" ? "Keep both, just this once" : "Keep both", m === "one" ? "Both count this time. Your setting stays the same" : "I really did both. Both count"),
   ].join("");
