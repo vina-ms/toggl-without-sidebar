@@ -560,12 +560,12 @@ const ACTIONS = {
   "stop-confirm": () => { const v = S.stopPick; S.sheet = null; (v === "plan" ? CORE["notif-stop-plan"] : CORE["stop-now"])({}); },
   "start-sheet": () => { S.timer = { desc: "", proj: "None", s: now(), bill: false, draft: true }; S.sheet = "start"; fire("timer-start"); },
   "start-cancel": () => { S.timer = null; S.sheet = null; },
-  "start-done": () => { const t = S.timer; t.desc = t.desc.trim() || "(no description)"; delete t.draft; S.sheet = null; },
+  "start-done": () => { const t = S.timer; t.desc = t.desc.trim() || "(no description)"; delete t.draft; S.sheet = null; const p = S.tPrev; S.tPrev = null; checkTimerStart(p); },
   "start-stop": () => { S.timer.desc = S.timer.desc.trim() || "(no description)"; delete S.timer.draft; S.sheet = null; CORE["stop-now"](); },
   "start-bill": () => { S.timer.bill = !S.timer.bill; },
   "start-proj": d => { S.timer.proj = d.v; },
-  "start-time": d => { const [h, m] = d.v.split(":").map(Number), v = dayOf(now()) * DAY + h * 60 + m; if (v <= now()) S.timer.s = v; else toast("Start time can't be in the future"); },
-  "start-last": () => { const last = S.entries.filter(e => e.e <= now() && dayOf(e.e) === dayOf(now())).sort((a, b) => b.e - a.e)[0]; if (last) S.timer.s = last.e; else toast("Nothing tracked yet today"); },
+  "start-time": d => { const [h, m] = d.v.split(":").map(Number), v = dayOf(now()) * DAY + h * 60 + m; if (v <= now()) { if (S.tPrev == null) S.tPrev = S.timer.s; S.timer.s = v; } else toast("Start time can't be in the future"); },
+  "start-last": () => { const last = S.entries.filter(e => e.e <= now() && dayOf(e.e) === dayOf(now())).sort((a, b) => b.e - a.e)[0]; if (last) { if (S.tPrev == null) S.tPrev = S.timer.s; S.timer.s = last.e; } else toast("Nothing tracked yet today"); },
   "start-edit": () => { S.startEdit = !S.startEdit; },
   "manual-start": () => { const desc = document.getElementById("mdesc").value.trim() || "(no description)"; S.timer = { desc, proj: "Acme", s: now() }; fire("timer-start"); },
   "onb-toggle": d => { S.settings[d.k] = !S.settings[d.k]; },
@@ -612,7 +612,7 @@ const ACTIONS = {
   appEl.addEventListener("touchmove", e => { if ((g && g.on) || rz) e.preventDefault(); }, { passive: false });
   const end = e => {
     if (rz) { const r = rz; rz = null; if (r.moved) { justDragged = true; setTimeout(() => justDragged = false, 50);
-        if (r.b.k === "timer") S.timer.s = r.s; else { const o = (r.b.k === "plan" ? S.plans : S.entries).find(x => x.id === r.b.id); if (o) { const prev = { s: o.s, e: o.e }; o.s = r.s; o.e = r.e; if (r.b.k === "entry" && checkOverlap({ ...o }, o.id, { prev })) { APP.render(); return; } } }
+        if (r.b.k === "timer") { const p = S.timer.s; S.timer.s = r.s; if (checkTimerStart(p)) { APP.render(); return; } } else { const o = (r.b.k === "plan" ? S.plans : S.entries).find(x => x.id === r.b.id); if (o) { const prev = { s: o.s, e: o.e }; o.s = r.s; o.e = r.e; if (r.b.k === "entry" && checkOverlap({ ...o }, o.id, { prev })) { APP.render(); return; } } }
         toast(`${r.b.k === "plan" ? "Plan" : r.b.k === "timer" ? "Start time" : "Entry"} now ${clock(r.s)}${r.b.k === "timer" ? "" : ` – ${clock(r.e)}`}${S.ovlNote ? `. ${S.ovlNote}` : ""}`); fire(S.ovlNote ? "ovl-allowed" : r.b.k === "plan" ? "plan-saved" : "entry-saved"); S.ovlNote = null; }
       APP.render(); return; }
     clearTimeout(hold); if (!g) return; const d = g; g = null;

@@ -452,6 +452,15 @@ function checkOverlap(data, id, back) {
   fire(m === "ask" ? "ovl-ask" : "ovl-one");
   return true;
 }
+/* a running timer whose start was moved back over logged time (only when overlaps aren't allowed) */
+function checkTimerStart(prev) {
+  const t = S.timer; if (!t || t.draft || prev == null || t.s === prev || ovMode() === "both") return false;
+  const others = overlapsOf(t.s, now()).filter(x => !x.timer);
+  if (!others.length) return false;
+  S.ovl = { kind: "tstart", id: null, data: { desc: t.desc, proj: t.proj, s: t.s, e: now(), timer: true }, others, back: { prev: { s: prev } }, remember: true };
+  S.edit = null; S.sheet = null; fire("ovl-one");
+  return true;
+}
 /* what each choice would do, worked out up front so the buttons can show real times */
 function ovPlan(o) {
   let segs = [[o.data.s, o.data.e]];
@@ -467,7 +476,8 @@ function ovPlan(o) {
     const parts = cutOut(x, o.data);
     return { x, parts, label: !parts.length ? "removed" : parts.length === 2 ? `split around it` : `${clock(parts[0][0])} – ${clock(parts[0][1])}` };
   });
-  return { shorten: pieces.length ? pieces : null, trims, canTrim: trims.every(t => !t.no) };
+  const keep = o.kind === "tstart" ? pieces.filter(([, b]) => b >= o.data.e - 0.5).slice(-1) : pieces;
+  return { shorten: keep.length ? keep : null, trims, canTrim: trims.every(t => !t.no) };
 }
 function applyOverlap(choice) {
   const o = S.ovl; if (!o) return;
@@ -488,6 +498,12 @@ function applyOverlap(choice) {
       if (!t.parts.length) S.entries = S.entries.filter(e => e !== ref);
       else { ref.s = t.parts[0][0]; ref.e = t.parts[0][1]; if (t.parts[1]) S.entries.push({ ...ref, id: ref.id + "b" + Date.now(), s: t.parts[1][0], e: t.parts[1][1] }); }
     }
+  }
+  if (o.kind === "tstart") {
+    if (S.timer) S.timer.s = d.s;
+    S.ovl = null;
+    toast(choice === "shorten" ? `Timer now starts at ${clock(d.s)}` : choice === "trim" ? `Timer starts at ${clock(d.s)}. ${P.trims.map(t => tname(t.x)).join(" and ")} made room` : `Kept both`);
+    fire(choice === "keep" ? "ovl-keep" : "ovl-fixed"); return;
   }
   // save the entry itself
   const fields = { desc: d.desc, proj: d.proj, tags: d.tags, bill: d.bill, s: d.s, e: d.e };
@@ -522,7 +538,7 @@ function overlapBody(device) {
   const zones = o.others.map(zoneOf).filter(([a, b]) => b > a);
   const zone = ([a, b]) => `<i class="ovz2" style="left:${pc(a).toFixed(2)}%;width:${(pc(b) - pc(a)).toFixed(2)}%"></i>`;
   const bar = (x, mine) => { const Pj = PROJ[x.proj] || PROJ.None;
-    return `<div class="ovr${mine ? " mine" : ""}"><p><i class="ovd" style="background:${mine ? "var(--plum)" : Pj.dot}"></i><b>${esc(tname(x))}</b>${mine ? `<span class="ovnew">${o.id ? "Edited" : "New"}</span>` : x.timer ? `<span class="ovrun">Running</span>` : ""}<span>${clock(x.s)} – ${x.timer ? "now" : clock(x.e)}</span></p>
+    return `<div class="ovr${mine ? " mine" : ""}"><p><i class="ovd" style="background:${mine ? "var(--plum)" : Pj.dot}"></i><b>${esc(tname(x))}</b>${mine ? `<span class="ovnew">${o.kind === "tstart" ? "Running" : o.id ? "Edited" : "New"}</span>` : x.timer ? `<span class="ovrun">Running</span>` : ""}<span>${clock(x.s)} – ${x.timer ? "now" : clock(x.e)}</span></p>
       <div class="ovt2"><span class="ovb" style="left:${pc(x.s).toFixed(2)}%;width:${(pc(x.e) - pc(x.s)).toFixed(2)}%;background:${mine ? "var(--plum)" : Pj.dot}"></span>${(mine ? zones : [zoneOf(x)].filter(([a, b]) => b > a)).map(zone).join("")}</div></div>`; };
   const tickStep = hi - lo > 360 ? 120 : 60, ticks = [];
   for (let t = Math.ceil(lo / tickStep) * tickStep; t <= hi; t += tickStep) ticks.push(t);
@@ -530,14 +546,15 @@ function overlapBody(device) {
   const cap = zones.map(([a, b]) => `${clock(a)} – ${clock(b)}`).join(", ");
   const ov = o.others.reduce((a, y) => a + Math.max(0, Math.min(d.e, y.e) - Math.max(d.s, y.s)), 0);
   const one = o.others.length === 1 ? o.others[0] : null;
-  const lead = m === "one" ? `You set overlaps to Don't allow, so this can't be saved as it is: ${dShort(ov)} would count twice. Choose what gives way.` : `${dShort(ov)} is counted twice. Were you really doing both?`;
+  const lead = m === "one" ? `You set overlaps to Don't allow, so ${o.kind === "tstart" ? "the timer can't start this early" : "this can't be saved as it is"}: ${dShort(ov)} would count twice. Choose what gives way.` : `${dShort(ov)} is counted twice. Were you really doing both?`;
   const what = t => t.x.timer ? `${nm(t.x)} ${t.stopAt != null ? `stops at ${clock(t.stopAt)}` : `starts at ${clock(t.startAt)}`}` : t.label === "removed" ? `${nm(t.x)} is removed` : t.label === "split around it" ? `${nm(t.x)} is split around it` : `${nm(t.x)} becomes ${t.label}`;
   const opts = [
+    P.shorten && o.kind === "tstart" ? opt("ovl-pick", "shorten", "clock", `Start the timer after ${one ? esc(tname(one)) : "them"}`, `It starts at ${clock(P.shorten[0][0])}`) :
     P.shorten ? opt("ovl-pick", "shorten", "clock", P.shorten.length > 1 ? "Cut out the overlaps" : "Shorten this entry", P.shorten.length > 1 ? `It becomes ${P.shorten.length} entries: ${P.shorten.map(([a, b]) => `${clock(a)} – ${clock(b)}`).join(", ")}` : `It becomes ${clock(P.shorten[0][0])} – ${clock(P.shorten[0][1])}`) : "",
     P.canTrim ? opt("ovl-pick", "trim", "edit", one ? `Trim ${tb(one)}` : "Trim the others", one ? (w => w.charAt(0).toUpperCase() + w.slice(1))(what(P.trims[0]).replace(nm(one) + " ", "")) : P.trims.map(what).join(" · ")) : "",
     opt("ovl-pick", "keep", "layers", m === "one" ? "Keep both, just this once" : "Keep both", m === "one" ? "Both count this time. Your setting stays the same" : "I really did both. Both count"),
   ].join("");
-  return `<h2 id="ovt">${one ? `This overlaps ${esc(tname(one))}` : `This overlaps ${o.others.length} entries`}</h2><p class="sub">${lead}</p>
+  return `<h2 id="ovt">${o.kind === "tstart" ? "The timer would overlap " + (one ? esc(tname(one)) : `${o.others.length} entries`) : one ? `This overlaps ${esc(tname(one))}` : `This overlaps ${o.others.length} entries`}</h2><p class="sub">${lead}</p>
     <div class="ovtl">${bar(d, true)}${o.others.map(x => bar(x, false)).join("")}${axis}<p class="ovcap"><i></i>Counted twice: ${cap}</p></div>
     <div class="ovopts">${opts}</div>
     ${remember}<div class="ovf"><button type="button" class="btn" data-a="ovl-back">${o.back && o.back.prev ? "Put it back" : "Back to editing"}</button>${m === "one" ? `<button type="button" class="lnk2" data-a="ovl-allow">I often overlap: allow overlaps</button>` : ""}</div>`;
@@ -639,6 +656,7 @@ const CORE = {
   "ovl-remember": (d, el) => { if (S.ovl) S.ovl.remember = el.checked; },
   "ovl-allow": () => { S.ovForce = null; S.settings.overlap = "Allow overlaps"; saveSettings(); applyOverlap("keep"); toast("Kept both · Overlaps are now allowed. Change it in Settings"); },
   "ovl-back": () => { const o = S.ovl; if (!o) return; S.ovl = null;
+    if (o.kind === "tstart") { if (S.timer) S.timer.s = o.back.prev.s; toast("Start time put back"); return; }
     if (o.kind === "entry" && o.back && o.back.prev) { const ex = S.entries.find(e => e.id === o.id); if (ex) { ex.s = o.back.prev.s; ex.e = o.back.prev.e; } toast("Put back where it was"); }
     else if (o.kind === "entry" && o.back && o.back.edit) { S.edit = o.back.edit; S.ghost = o.back.ghost || null; }
     else if (o.kind === "entry" && o.back && o.back.ed2) S.ed2 = o.back.ed2; },
@@ -705,8 +723,9 @@ function saveEditor() {
   if (x.k === "timer") {
     if (!S.timer) { S.edit = null; return; }
     const td = dayOf(S.timer.s); s = s - x.d * DAY + td * DAY; if (s > now()) s -= DAY;
+    const prevS = S.timer.s;
     Object.assign(S.timer, { desc: x.desc || "(no description)", proj: x.proj, tags: x.tags, bill: x.bill, s });
-    S.edit = null; toast("Timer updated"); fire("timer-edit"); return;
+    S.edit = null; if (checkTimerStart(prevS)) return; toast("Timer updated"); fire("timer-edit"); return;
   }
   const list = x.k === "plan" ? S.plans : S.entries;
   const data = { desc: x.desc || "(no description)", proj: x.proj, tags: x.tags, bill: x.bill, s, e };
