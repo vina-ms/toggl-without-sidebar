@@ -661,6 +661,11 @@ const CORE = {
     else if (o.kind === "entry" && o.back && o.back.edit) { S.edit = o.back.edit; S.ghost = o.back.ghost || null; }
     else if (o.kind === "entry" && o.back && o.back.ed2) S.ed2 = o.back.ed2; },
   "also-stop": d => stopAlso(+d.i),
+  "ed-log": () => { syncEdit(); const x = S.edit; const [s, e] = editTimes(x);
+    const data = { desc: x.desc || "(no description)", proj: x.proj, tags: x.tags, bill: x.bill, s, e };
+    if (checkOverlap(data, null, { edit: { ...x } })) return;
+    S.entries.push({ id: "e" + Date.now(), ...data }); S.edit = null;
+    toast(`Logged ${data.desc}, ${clock(s)} – ${clock(e)}${S.ovlNote ? `. ${S.ovlNote}` : ""}`); S.ovlNote = null; fire("entry-added"); },
   "ed-start-plan": () => { const x = S.edit; CORE["notif-start-timer"]({ id: x.id }); },
   "ed-stop": () => { S.edit = null; CORE["stop-now"](); },
 };
@@ -761,6 +766,8 @@ function editorForm(device) {
     <span class="tr"><label class="sr" for="ed-st">Start</label><input type="text" inputmode="text" id="ed-st" class="plain tm" value="${hmLabel(x.st)}" size="8">${isTimer ? "" : `<span aria-hidden="true">→</span><label class="sr" for="ed-et">End</label><input type="text" inputmode="text" id="ed-et" class="plain tm" value="${hmLabel(x.et)}" size="8">`}</span>
     <span class="edd">${ic("clock", 15, "currentColor", 2.4)} <b id="ed-dur" ${isTimer && S.timer ? `data-since="${S.timer.s}"` : ""}>${isTimer && S.timer ? timerText(now() - S.timer.s) : dShort(e - s)}</b></span></div>`;
   const sec = [];
+  // copy the plan into the Logged column as a time entry; the plan stays
+  if (isPlan && !x.isNew) sec.push(`<button type="button" class="btn ghost" data-a="ed-log">${ic("clock", 14, "var(--plum)", 2.4)} Log time</button>`);
   if (isPlan && !x.isNew && !(S.timer && S.timer.desc === x.desc)) sec.push(`<button type="button" class="btn ghost" data-a="ed-start-plan">${playIcon(10, "var(--plum)")} Start timer</button>`);
   if (x.k === "entry" && !x.isNew) sec.push(`<button type="button" class="btn ghost" data-a="ed-continue">${playIcon(10, "var(--plum)")} Continue</button>`);
   if (isTimer) sec.push(`<button type="button" class="btn ghost" data-a="ed-stop">${stopIcon(11, "var(--stop)")} Stop</button>`);
